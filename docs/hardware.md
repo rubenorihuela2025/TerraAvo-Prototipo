@@ -5,7 +5,7 @@
 | Función | Componente | Notas |
 |---|---|---|
 | Control de bajo nivel | Arduino UNO R3 + sensor shield | Motores, sensores y parada ante obstáculos |
-| Procesado, datos y red | Raspberry Pi 3 | Cámara, registro, LEDs y WiFi |
+| Procesado, datos y red | Raspberry Pi 3 | Cámara, registro y WiFi |
 | Tracción | Chasis con 4 motores DC + driver L298N | Dos motores por canal del L298N |
 | Obstáculos | HC-SR04 | Parada a 30 cm |
 | Ruta | 3 módulos line tracker | Cinta aislante negra sobre suelo claro |
@@ -13,7 +13,6 @@
 | Suelo | Sensor de humedad de suelo (salida analógica) | Calibrar con tierra seca y húmeda |
 | Clima | Módulo DHT11 | T y HR para el DPV |
 | Visión | Pi Camera V2 (CSI) | Conectada a la Raspberry Pi |
-| Indicadores | LED verde y LED rojo con resistencia | En la Raspberry Pi |
 | Alimentación | 6 pilas AA para los motores; USB de la Pi para el Arduino; power bank USB para la Pi | |
 
 ## Pines del Arduino (sensor shield)
@@ -69,8 +68,6 @@ const bool SWAP_SIDES = true;   // el canal A es el lado derecho
 |---|---|
 | Arduino | USB (aparece como `/dev/ttyACM0` o `/dev/ttyUSB0`) |
 | Pi Camera V2 | Conector CSI |
-| LED verde (Normal) | GPIO17 (pin físico 11), con resistencia, a GND |
-| LED rojo (Revisar) | GPIO27 (pin físico 13), con resistencia, a GND |
 
 ## Problemas encontrados durante el montaje
 

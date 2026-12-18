@@ -5,7 +5,7 @@ El prototipo reparte el trabajo en tres programas, uno por equipo:
 | Equipo | Programa | Lenguaje | Qué hace |
 |---|---|---|---|
 | Arduino UNO + sensor shield | `firmware/TerraAvo/TerraAvo.ino` | C++ (Arduino) | Motores, seguimiento de línea, obstáculos, RFID, humedad de suelo, DHT11 y cálculo del DPV |
-| Raspberry Pi 3 | `raspberry/terraavo_pi.py` | Python 3 | Foto con la Pi Camera, regla Normal/Revisar, registro CSV, LEDs y envío al portátil |
+| Raspberry Pi 3 | `raspberry/terraavo_pi.py` | Python 3 | Foto con la Pi Camera, regla Normal/Revisar, registro CSV y envío al portátil |
 | Portátil | `server/dashboard_pc.py` | Python 3 (biblioteca estándar) | Servidor HTTP que guarda lecturas y fotos y sirve el panel web |
 
 ```
@@ -14,8 +14,8 @@ El prototipo reparte el trabajo en tres programas, uno por equipo:
 │   TerraAvo.ino   │ ◄── S, X, T, K… ───── │  terraavo_pi.py  │                      │ dashboard_pc.py  │
 └──────────────────┘                       └──────────────────┘                      └──────────────────┘
   L298N + 4 motores                          Pi Camera V2 (CSI)                        navegador →
-  3 line trackers, HC-SR04                   LED verde GPIO17                          http://localhost:5000
-  RC522, humedad de suelo, DHT11             LED rojo GPIO27
+  3 line trackers, HC-SR04                                                             http://localhost:5000
+  RC522, humedad de suelo, DHT11
 ```
 
 ## Arduino: máquina de estados
@@ -54,8 +54,7 @@ El modo prueba (`T`) se activa y desactiva desde cualquier estado: para los moto
 `terraavo_pi.py` lee el puerto serie y el teclado en un bucle:
 
 - `EVT,STATION`: hace la foto con `rpicam-still` (o `libcamera-still`) y envía `K`. Si la foto falla, envía `K` igualmente para que la misión no se quede bloqueada.
-- `DATA`: aplica la regla Normal/Revisar, enciende el LED que toque, da a la lectura un `id_lectura` único, añade una fila a `~/terraavo/registro.csv` y, con `--server`, la mete en la cola de envío.
-- `EVT,START` / `EVT,STOP`: apaga los LEDs.
+- `DATA`: aplica la regla Normal/Revisar, da a la lectura un `id_lectura` único, añade una fila a `~/terraavo/registro.csv` y, con `--server`, la mete en la cola de envío.
 - Una tecla del teclado: la reenvía al Arduino. Al salir con `q` o Ctrl+C envía `X` por seguridad.
 
 ### Cola de envío (R5)

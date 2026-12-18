@@ -1,6 +1,6 @@
 # TerraAvo Scout · Prototipo
 
-Prototipo de aula de **TerraAvo Scout**, un robot terrestre autónomo que patrulla fincas de aguacate, mide en puntos concretos y señala dónde conviene revisar primero. Proyecto de **Proyectos II** (MUIT · ETSIIT · Universidad de Granada, curso 2026-27), entregable E4.
+Prototipo de aula de **TerraAvo Scout**, un robot terrestre autónomo que patrulla fincas de aguacate, mide en puntos concretos y señala dónde conviene revisar primero. Proyecto de **Proyectos II** (MUIT · ETSIIT · Universidad de Granada, curso 2026-27).
 
 > *Inspección inteligente, decisiones precisas.*
 
@@ -14,7 +14,7 @@ Es una **validación funcional en aula**: no sustituye a un prototipo validado e
  Arduino UNO  ──USB serie (115200)──►  Raspberry Pi 3  ──WiFi · HTTP POST──►  Portátil
  TerraAvo.ino  ◄── órdenes S X K ───   terraavo_pi.py                         dashboard_pc.py
  motores, línea,                       foto, Normal/Revisar,                  panel web en
- obstáculos, RFID,                     registro.csv, LEDs                     localhost:5000
+ obstáculos, RFID,                     registro.csv,                          localhost:5000
  suelo, DHT11, DPV
 ```
 
@@ -51,9 +51,9 @@ TerraAvo-Prototipo/
 ### 2. Raspberry Pi
 
 ```bash
-sudo apt install python3-serial python3-gpiozero
+sudo apt install python3-serial
 python3 raspberry/terraavo_pi.py                                   # detecta el puerto solo
-python3 raspberry/terraavo_pi.py --server http://IP_DEL_PORTATIL:5000/api/lectura --leds
+python3 raspberry/terraavo_pi.py --server http://IP_DEL_PORTATIL:5000/api/lectura
 ```
 
 Teclado (letra + Enter): `s` empezar, `x` parar, `t` modo prueba, `f b i d` mover a mano, `q` salir. Los datos se guardan en `~/terraavo/registro.csv`, las fotos en `~/terraavo/fotos/` y lo pendiente de enviar en `~/terraavo/cola_envio.db`.

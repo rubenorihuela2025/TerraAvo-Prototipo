@@ -19,7 +19,6 @@ Uso:
   python3 terraavo_pi.py                      # detecta el puerto solo
   python3 terraavo_pi.py --port /dev/ttyACM0
   python3 terraavo_pi.py --server http://192.168.1.50:5000/api/lectura
-  python3 terraavo_pi.py --leds               # LED verde (Normal) y rojo (Revisar) en la Pi
 
 Teclado (escribe y pulsa Enter):  s = empezar   x = parar   t = modo prueba
                                   f b i d = mover a mano   q = salir
@@ -45,20 +44,12 @@ from datetime import datetime
 
 import serial  # sudo apt install python3-serial
 
-try:
-    from gpiozero import LED  # viene con Raspberry Pi OS; solo hace falta con --leds
-except ImportError:
-    LED = None
-
 # ---------------- Reglas Normal / Revisar (ajustables) ----------------
 # Valores de ejemplo para la demo, no son umbrales agronomicos validados.
 SOIL_MIN = 25      # % humedad de suelo por debajo: suelo seco
 SOIL_MAX = 85      # % por encima: encharcado / riesgo de asfixia radicular
 DPV_MAX = 2.0      # kPa por encima: estres hidrico
 # ----------------------------------------------------------------------
-
-LED_GREEN_PIN = 17   # GPIO17 = pin fisico 11
-LED_RED_PIN = 27     # GPIO27 = pin fisico 13
 
 DATA_DIR = os.path.expanduser("~/terraavo")
 PHOTO_DIR = os.path.join(DATA_DIR, "fotos")
@@ -225,31 +216,10 @@ class SendQueue:
             print(f"  [red] quedan {n} lectura(s) sin enviar; se enviaran la proxima vez que lances el script con --server")
 
 
-class Leds:
-    """LED verde = Normal, rojo = Revisar. Si no hay LEDs, no hace nada."""
-    def __init__(self, enabled):
-        self.green = self.red = None
-        if enabled:
-            if LED is None:
-                print("[leds] falta gpiozero: sudo apt install python3-gpiozero")
-            else:
-                self.green, self.red = LED(LED_GREEN_PIN), LED(LED_RED_PIN)
-
-    def show(self, state):
-        if not self.green:
-            return
-        self.green.value = 1 if state == "Normal" else 0
-        self.red.value = 1 if state == "Revisar" else 0
-
-    def off(self):
-        self.show(None)
-
-
 class Scout:
-    def __init__(self, ser, queue=None, leds=None):
+    def __init__(self, ser, queue=None):
         self.ser = ser
         self.queue = queue
-        self.leds = leds or Leds(False)
         self.pending = None  # estacion actual: (n, uid, foto)
         os.makedirs(PHOTO_DIR, exist_ok=True)
         self._prepare_csv()
@@ -273,8 +243,6 @@ class Scout:
     def handle_line(self, line):
         print("<-", line)
         p = line.split(",")
-        if p[0] == "EVT" and len(p) >= 2 and p[1] in ("START", "STOP"):
-            self.leds.off()
         if p[0] == "EVT" and len(p) >= 4 and p[1] == "STATION":
             self.on_station(int(p[2]), p[3])
         elif p[0] == "DATA" and len(p) >= 7:
@@ -297,7 +265,6 @@ class Scout:
         if self.pending and self.pending[0] == n:
             _, uid, photo = self.pending
         state, reason = evaluate(soil_pct, dpv)
-        self.leds.show(state)
         reading_id = uuid.uuid4().hex   # identifica la lectura: el portatil descarta repeticiones
         row = [datetime.now().isoformat(timespec="seconds"), n, uid, soil_pct, soil_raw,
                temp, rh, dpv, state, reason, photo, reading_id]
@@ -312,7 +279,6 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", help="puerto serie del Arduino (por defecto, se detecta)")
     ap.add_argument("--baud", type=int, default=115200)
-    ap.add_argument("--leds", action="store_true", help="usar LED verde/rojo en GPIO17/GPIO27")
     ap.add_argument("--server", help="URL del portatil donde enviar cada lectura (POST JSON)")
     a = ap.parse_args()
 
@@ -328,7 +294,7 @@ def main():
     if a.server:
         queue = SendQueue(a.server)
         queue.start()
-    scout = Scout(ser, queue, Leds(a.leds))
+    scout = Scout(ser, queue)
     print("Listo. Teclado: s=empezar x=parar t=prueba f/b/i/d=mover q=salir (con Enter)")
     stdin_ok = sys.stdin.isatty()
     try:
@@ -351,7 +317,6 @@ def main():
             scout.send("x")    # por seguridad, al salir se manda parada
         except Exception:
             pass
-        scout.leds.off()
         ser.close()
         if queue:
             queue.close()

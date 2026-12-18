@@ -1,6 +1,6 @@
 # Protocolo de pruebas
 
-Plantilla para los ensayos de validación funcional del E4. Rellenad los resultados al hacer cada prueba.
+Plantilla para los ensayos de validación funcional del prototipo. Rellenad los resultados al hacer cada prueba.
 
 ## Antes de empezar
 
