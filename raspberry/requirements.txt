@@ -1,0 +1,4 @@
+# En la Raspberry Pi se recomienda instalar con apt:
+#   sudo apt install python3-serial python3-gpiozero
+pyserial>=3.4
+# gpiozero solo hace falta con --leds (ya viene con Raspberry Pi OS)

@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Datos generados al ejecutar
+datos_dashboard/
+server/datos_dashboard/
+registro.csv
+*.jpg
+!docs/img/*.jpg
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Credenciales (no subir nunca)
+.env
+*.key

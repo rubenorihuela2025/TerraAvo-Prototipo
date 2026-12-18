@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""
+TerraAvo Scout - script de la Raspberry Pi.
+
+Escucha al Arduino por USB (serie), y en cada estacion:
+  1. hace una foto con la Pi Camera,
+  2. avisa al Arduino con 'K' para que siga,
+  3. recibe los datos de sensores, decide Normal / Revisar,
+  4. guarda una fila en registro.csv (y opcionalmente la manda al portatil por HTTP).
+
+Uso:
+  python3 terraavo_pi.py                      # detecta el puerto solo
+  python3 terraavo_pi.py --port /dev/ttyACM0
+  python3 terraavo_pi.py --server http://192.168.1.50:5000/api/lectura
+  python3 terraavo_pi.py --leds               # LED verde (Normal) y rojo (Revisar) en la Pi
+
+Teclado (escribe y pulsa Enter):  s = empezar   x = parar   t = modo prueba
+                                  f b i d = mover a mano   q = salir
+"""
+import argparse
+import base64
+import csv
+import glob
+import json
+import math
+import os
+import select
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from datetime import datetime
+
+import serial  # sudo apt install python3-serial
+
+try:
+    from gpiozero import LED  # viene con Raspberry Pi OS; solo hace falta con --leds
+except ImportError:
+    LED = None
+
+# ---------------- Reglas Normal / Revisar (ajustables) ----------------
+# Valores de ejemplo para la demo, no son umbrales agronomicos validados.
+SOIL_MIN = 25      # % humedad de suelo por debajo: suelo seco
+SOIL_MAX = 85      # % por encima: encharcado / riesgo de asfixia radicular
+DPV_MAX = 2.0      # kPa por encima: estres hidrico
+# ----------------------------------------------------------------------
+
+LED_GREEN_PIN = 17   # GPIO17 = pin fisico 11
+LED_RED_PIN = 27     # GPIO27 = pin fisico 13
+
+DATA_DIR = os.path.expanduser("~/terraavo")
+PHOTO_DIR = os.path.join(DATA_DIR, "fotos")
+LOG_CSV = os.path.join(DATA_DIR, "registro.csv")
+CSV_HEADER = ["fecha_hora", "estacion", "uid", "humedad_suelo_pct", "suelo_raw",
+              "temp_c", "hr_pct", "dpv_kpa", "estado", "motivo", "foto"]
+KEYS = {"s", "x", "t", "f", "b", "i", "d"}
+
+
+def to_float(text):
+    try:
+        return float(text)
+    except ValueError:
+        return float("nan")
+
+
+def evaluate(soil_pct, dpv):
+    """Devuelve (estado, motivo)."""
+    reasons = []
+    if soil_pct < SOIL_MIN:
+        reasons.append("suelo seco")
+    if soil_pct > SOIL_MAX:
+        reasons.append("suelo encharcado")
+    if not math.isnan(dpv) and dpv > DPV_MAX:
+        reasons.append("DPV alto")
+    if math.isnan(dpv):
+        reasons.append("sin dato del DHT11")
+    state = "Revisar" if any(r != "sin dato del DHT11" for r in reasons) else "Normal"
+    return state, "; ".join(reasons) if reasons else "valores en rango"
+
+
+def camera_command():
+    for cmd in ("rpicam-still", "libcamera-still"):
+        if shutil.which(cmd):
+            return cmd
+    return None
+
+
+def take_photo(path):
+    cmd = camera_command()
+    if not cmd:
+        print("  [camara] no hay rpicam-still ni libcamera-still instalado")
+        return False
+    try:
+        r = subprocess.run([cmd, "-n", "-t", "1", "--width", "1280", "--height", "960", "-o", path],
+                           capture_output=True, text=True, timeout=15)
+    except subprocess.TimeoutExpired:
+        print("  [camara] tiempo agotado")
+        return False
+    if r.returncode != 0 or not os.path.exists(path):
+        print("  [camara] error:", (r.stderr or "").strip()[-200:])
+        return False
+    return True
+
+
+def find_port():
+    ports = sorted(glob.glob("/dev/ttyACM*") + glob.glob("/dev/ttyUSB*"))
+    return ports[0] if ports else None
+
+
+def post_json(url, payload):
+    try:
+        req = urllib.request.Request(url, data=json.dumps(payload).encode(),
+                                     headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=10).read()
+        print("  [red] enviado al portatil")
+    except Exception as e:  # la mision no debe depender de la red
+        print("  [red] no se pudo enviar:", e)
+
+
+class Leds:
+    """LED verde = Normal, rojo = Revisar. Si no hay LEDs, no hace nada."""
+    def __init__(self, enabled):
+        self.green = self.red = None
+        if enabled:
+            if LED is None:
+                print("[leds] falta gpiozero: sudo apt install python3-gpiozero")
+            else:
+                self.green, self.red = LED(LED_GREEN_PIN), LED(LED_RED_PIN)
+
+    def show(self, state):
+        if not self.green:
+            return
+        self.green.value = 1 if state == "Normal" else 0
+        self.red.value = 1 if state == "Revisar" else 0
+
+    def off(self):
+        self.show(None)
+
+
+class Scout:
+    def __init__(self, ser, server=None, leds=None):
+        self.ser = ser
+        self.server = server
+        self.leds = leds or Leds(False)
+        self.pending = None  # estacion actual: (n, uid, foto)
+        os.makedirs(PHOTO_DIR, exist_ok=True)
+        if not os.path.exists(LOG_CSV):
+            with open(LOG_CSV, "w", newline="") as f:
+                csv.writer(f).writerow(CSV_HEADER)
+
+    def send(self, char):
+        self.ser.write(char.upper().encode())
+
+    def handle_line(self, line):
+        print("<-", line)
+        p = line.split(",")
+        if p[0] == "EVT" and len(p) >= 2 and p[1] in ("START", "STOP"):
+            self.leds.off()
+        if p[0] == "EVT" and len(p) >= 4 and p[1] == "STATION":
+            self.on_station(int(p[2]), p[3])
+        elif p[0] == "DATA" and len(p) >= 7:
+            self.on_data(p)
+
+    def on_station(self, n, uid):
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        path = os.path.join(PHOTO_DIR, f"{stamp}_estacion{n}.jpg")
+        print(f"  Estacion {n} (chip {uid}): haciendo foto...")
+        ok = take_photo(path)
+        self.pending = (n, uid, path if ok else "")
+        self.send("K")   # el Arduino espera esta K (maximo 4 s) para seguir; si la foto falla, sigue igual
+        print("  foto OK, K enviada" if ok else "  foto FALLIDA, K enviada igualmente")
+
+    def on_data(self, p):
+        n = int(p[1])
+        soil_pct, soil_raw = int(to_float(p[2])), int(to_float(p[3]))
+        temp, rh, dpv = to_float(p[4]), to_float(p[5]), to_float(p[6])
+        uid, photo = "", ""
+        if self.pending and self.pending[0] == n:
+            _, uid, photo = self.pending
+        state, reason = evaluate(soil_pct, dpv)
+        self.leds.show(state)
+        row = [datetime.now().isoformat(timespec="seconds"), n, uid, soil_pct, soil_raw,
+               temp, rh, dpv, state, reason, photo]
+        with open(LOG_CSV, "a", newline="") as f:
+            csv.writer(f).writerow(row)
+        print(f"  => Estacion {n}: {state} ({reason}) | suelo {soil_pct}% | T {temp} C | HR {rh}% | DPV {dpv} kPa")
+        if self.server:
+            payload = dict(zip(CSV_HEADER, row))
+            if photo and os.path.exists(photo):
+                with open(photo, "rb") as f:
+                    payload["foto_b64"] = base64.b64encode(f.read()).decode()
+            post_json(self.server, payload)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", help="puerto serie del Arduino (por defecto, se detecta)")
+    ap.add_argument("--baud", type=int, default=115200)
+    ap.add_argument("--leds", action="store_true", help="usar LED verde/rojo en GPIO17/GPIO27")
+    ap.add_argument("--server", help="URL del portatil donde enviar cada lectura (POST JSON)")
+    a = ap.parse_args()
+
+    port = a.port or find_port()
+    if not port:
+        sys.exit("No encuentro el Arduino. Comprueba el cable USB y mira 'ls /dev/ttyACM*'.")
+    print(f"Abriendo {port} a {a.baud} baudios...")
+    ser = serial.Serial(port, a.baud, timeout=0.2)
+    time.sleep(2.5)            # el Arduino se reinicia al abrir el puerto
+    ser.reset_input_buffer()
+
+    scout = Scout(ser, a.server, Leds(a.leds))
+    print("Listo. Teclado: s=empezar x=parar t=prueba f/b/i/d=mover q=salir (con Enter)")
+    stdin_ok = sys.stdin.isatty()
+    try:
+        while True:
+            raw = ser.readline()
+            if raw:
+                line = raw.decode(errors="replace").strip()
+                if line:
+                    scout.handle_line(line)
+            if stdin_ok and select.select([sys.stdin], [], [], 0)[0]:
+                cmd = sys.stdin.readline().strip().lower()
+                if cmd == "q":
+                    break
+                if cmd in KEYS:
+                    scout.send(cmd)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        try:
+            scout.send("x")    # por seguridad, al salir se manda parada
+        except Exception:
+            pass
+        scout.leds.off()
+        ser.close()
+        print("Cerrado.")
+
+
+if __name__ == "__main__":
+    main()
