@@ -11,7 +11,7 @@ Plantilla para los ensayos de validación funcional del E4. Rellenad los resulta
 
 ## R1 · Movilidad y ruta
 
-Circuito cerrado de cinta negra con 4 chips RFID. Lanzar la misión con `s` y repetir 3 veces.
+Circuito de cinta negra con 2 chips RFID (estaciones) y, si se quiere, un tercero de salida. Lanzar la misión con `s` y repetir 3 veces.
 
 | Intento | Estaciones completadas | Colisiones | Salidas de la línea | Observaciones |
 |---|---|---|---|---|
@@ -39,8 +39,6 @@ Comprobar en `registro.csv` y en el panel que cada fila lleva la estación y el 
 |---|---|---|---|
 | 1 | | | |
 | 2 | | | |
-| 3 | | | |
-| 4 | | | |
 
 ## R4 · Medidas
 
@@ -66,9 +64,13 @@ DPV verificado a mano (`python3 scripts/dpv.py T HR`):
 
 ## R5 · Comunicación y control
 
-1. Lanzar el panel y la Pi con `--server`.
-2. Cortar el WiFi del portátil durante una estación y restaurarlo.
-3. Comparar las filas de `registro.csv` con las del panel.
+1. Borrar los datos del panel y lanzar la Pi con `--server`.
+2. Cortar el WiFi del portátil (o cerrar `dashboard_pc.py`) antes de una estación. La Pi debe mostrar `[red] sin conexion con el portatil` y la misión debe seguir.
+3. Hacer las dos estaciones sin red.
+4. Restaurar el WiFi (o volver a lanzar el panel). En menos de 5 s la Pi muestra `conexion recuperada` y envía lo pendiente.
+5. Comparar la columna `id_lectura` de `registro.csv` con las lecturas del panel: deben coincidir una a una.
+
+Variante: cerrar el script de la Pi con lecturas pendientes y volver a lanzarlo; debe avisar de las pendientes y enviarlas.
 
 | Lecturas en CSV | Lecturas en panel | Perdidas | Duplicadas |
 |---|---|---|---|

@@ -20,7 +20,7 @@ Es una **validación funcional en aula**: no sustituye a un prototipo validado e
 
 1. El **Arduino** sigue la línea con 3 sensores, para si el HC-SR04 ve algo a 30 cm o menos y lee los chips RFID del suelo.
 2. En cada chip se para, mide humedad de suelo, temperatura y humedad del aire, calcula el DPV y avisa a la Pi.
-3. La **Raspberry Pi** hace la foto, responde con `K` para que el coche siga, decide Normal o Revisar, guarda la lectura en `registro.csv` y la envía al portátil.
+3. La **Raspberry Pi** hace la foto, responde con `K` para que el coche siga, decide Normal o Revisar, guarda la lectura en `registro.csv` y la envía al portátil. Si no hay red, la guarda en una cola local y la reenvía al volver la conexión, sin pérdidas ni duplicados.
 4. El **portátil** guarda las lecturas y las fotos y las muestra en un panel que se actualiza cada 2 s.
 
 Más detalle en [docs/arquitectura.md](docs/arquitectura.md) y [docs/protocolo-serie.md](docs/protocolo-serie.md).
@@ -35,7 +35,7 @@ TerraAvo-Prototipo/
 ├── server/dashboard_pc.py            panel en el portátil (solo biblioteca estándar)
 ├── scripts/dpv.py                    calcula el DPV a mano para comprobar el del Arduino
 ├── scripts/simular_lecturas.py       envía lecturas de prueba al panel, sin hardware
-├── tests/                            pruebas automáticas de las reglas y del panel
+├── tests/                            pruebas automáticas: reglas, panel y corte de red
 └── docs/                             arquitectura, hardware, protocolo, requisitos y pruebas
 ```
 
@@ -56,7 +56,7 @@ python3 raspberry/terraavo_pi.py                                   # detecta el 
 python3 raspberry/terraavo_pi.py --server http://IP_DEL_PORTATIL:5000/api/lectura --leds
 ```
 
-Teclado (letra + Enter): `s` empezar, `x` parar, `t` modo prueba, `f b i d` mover a mano, `q` salir. Los datos se guardan en `~/terraavo/registro.csv` y las fotos en `~/terraavo/fotos/`.
+Teclado (letra + Enter): `s` empezar, `x` parar, `t` modo prueba, `f b i d` mover a mano, `q` salir. Los datos se guardan en `~/terraavo/registro.csv`, las fotos en `~/terraavo/fotos/` y lo pendiente de enviar en `~/terraavo/cola_envio.db`.
 
 ### 3. Portátil
 

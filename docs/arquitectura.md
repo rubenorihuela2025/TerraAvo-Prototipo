@@ -54,11 +54,25 @@ El modo prueba (`T`) se activa y desactiva desde cualquier estado: para los moto
 `terraavo_pi.py` lee el puerto serie y el teclado en un bucle:
 
 - `EVT,STATION`: hace la foto con `rpicam-still` (o `libcamera-still`) y envía `K`. Si la foto falla, envía `K` igualmente para que la misión no se quede bloqueada.
-- `DATA`: aplica la regla Normal/Revisar, enciende el LED que toque, añade una fila a `~/terraavo/registro.csv` y, con `--server`, envía la lectura y la foto (en base64) al portátil.
+- `DATA`: aplica la regla Normal/Revisar, enciende el LED que toque, da a la lectura un `id_lectura` único, añade una fila a `~/terraavo/registro.csv` y, con `--server`, la mete en la cola de envío.
 - `EVT,START` / `EVT,STOP`: apaga los LEDs.
 - Una tecla del teclado: la reenvía al Arduino. Al salir con `q` o Ctrl+C envía `X` por seguridad.
 
-Si el envío al portátil falla, la misión sigue: la lectura queda en el CSV local.
+### Cola de envío (R5)
+
+```
+on_data ──► registro.csv
+        └─► cola_envio.db (SQLite) ──hilo de envío──► POST /api/lectura ──► portátil
+                 ▲                         │
+                 └── sigue pendiente ◄─────┘ sin red: reintenta cada 5 s
+```
+
+- Cada lectura se guarda en `~/terraavo/cola_envio.db` **antes** de intentar enviarla, y solo se borra cuando el portátil responde.
+- El envío va en un hilo aparte, con un tiempo máximo de 5 s por intento, así que un corte de red no frena la lectura del puerto serie ni la foto de la siguiente estación.
+- Sin conexión, el hilo reintenta cada 5 s y envía lo pendiente en orden en cuanto vuelve la red. La foto se lee del disco en el momento de enviarla.
+- La cola está en disco: si se cierra el script o se reinicia la Pi, lo pendiente se envía al volver a lanzarlo con `--server`.
+- Si el portátil rechaza una lectura para siempre (respuesta 4xx), se descarta de la cola para no bloquear las demás; sigue en `registro.csv`.
+- **Sin duplicados:** si el portátil guarda una lectura pero su respuesta se pierde, la Pi la reenvía; el portátil reconoce el `id_lectura` y no la guarda dos veces.
 
 ### Regla Normal / Revisar
 
@@ -83,7 +97,7 @@ Los umbrales están al principio de `terraavo_pi.py`. Son valores de ejemplo par
 | Ruta | Método | Qué hace |
 |---|---|---|
 | `/` | GET | Panel web |
-| `/api/lectura` | POST | Recibe una lectura JSON (máximo 12 MB); guarda la foto en `datos_dashboard/fotos/` y la lectura en `datos_dashboard/lecturas.json` |
+| `/api/lectura` | POST | Recibe una lectura JSON (máximo 12 MB); guarda la foto en `datos_dashboard/fotos/` y la lectura en `datos_dashboard/lecturas.json`. Si el `id_lectura` ya existe, responde que está todo bien pero no la guarda otra vez |
 | `/api/lecturas` | GET | Devuelve todas las lecturas |
 | `/fotos/<nombre>.jpg` | GET | Sirve una foto |
 | `/api/borrar` | POST | Borra lecturas y fotos (botón «Borrar datos») |

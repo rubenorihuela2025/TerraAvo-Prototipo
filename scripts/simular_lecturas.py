@@ -12,6 +12,7 @@ import json
 import sys
 import time
 import urllib.request
+import uuid
 from datetime import datetime
 
 # Las mismas reglas que la Pi. Se copian aqui para no depender de pyserial.
@@ -52,6 +53,7 @@ def main():
             "humedad_suelo_pct": soil, "suelo_raw": None,
             "temp_c": t, "hr_pct": rh, "dpv_kpa": dpv,
             "estado": estado, "motivo": motivo + " (simulado)",
+            "id_lectura": uuid.uuid4().hex,
         }
         req = urllib.request.Request(a.server, data=json.dumps(lectura).encode(),
                                      headers={"Content-Type": "application/json"})

@@ -7,6 +7,10 @@ TerraAvo Scout - panel en el portatil (solo biblioteca estandar de Python).
 
 La Pi manda cada lectura por POST a http://IP_DEL_PORTATIL:5000/api/lectura
 (ver terraavo_pi.py --server). Los datos y las fotos se guardan en ./datos_dashboard/
+
+Si una lectura llega dos veces con el mismo id_lectura (por ejemplo, la Pi la
+reenvia tras un corte de red porque no le llego la respuesta), solo se guarda
+la primera: asi no hay duplicados.
 """
 import argparse
 import base64
@@ -53,10 +57,16 @@ def save():
 
 
 def add_reading(d):
+    """Guarda una lectura. Devuelve (lectura, nueva); nueva es False si ya estaba."""
     d = {k: clean(v) for k, v in d.items()}
     b64 = d.pop("foto_b64", None)
     with lock:
-        rid = (lecturas[-1]["id"] + 1) if lecturas else 1
+        ext_id = d.get("id_lectura")
+        if ext_id:
+            for x in lecturas:
+                if x.get("id_lectura") == ext_id:
+                    return x, False
+        rid =(lecturas[-1]["id"] + 1) if lecturas else 1
         d["id"] = rid
         d["recibido"] = datetime.now().isoformat(timespec="seconds")
         d["foto_url"] = None
@@ -68,7 +78,7 @@ def add_reading(d):
         d.pop("foto", None)   # ruta local de la Pi: no sirve aqui
         lecturas.append(d)
         save()
-    return d
+    return d, True
 
 
 def local_ip():
@@ -124,9 +134,13 @@ class Handler(BaseHTTPRequestHandler):
                 d = json.loads(raw.decode("utf-8"))
                 if not isinstance(d, dict):
                     raise ValueError("no es un objeto")
-                r = add_reading(d)
-                print(f"[{r['recibido']}] estacion {r.get('estacion')}: {r.get('estado')} ({r.get('motivo')})")
-                self._send(200, '{"ok":true}')
+                r, nueva = add_reading(d)
+                if nueva:
+                    print(f"[{r['recibido']}] estacion {r.get('estacion')}: {r.get('estado')} ({r.get('motivo')})")
+                    self._send(200, '{"ok":true}')
+                else:
+                    print(f"lectura {r.get('id_lectura')} repetida: ya estaba guardada, se ignora")
+                    self._send(200, '{"ok":true,"duplicada":true}')
             except Exception as e:
                 print("lectura invalida:", e)
                 self._send(400, '{"ok":false}')

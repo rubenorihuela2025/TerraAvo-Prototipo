@@ -8,6 +8,7 @@ venv/
 datos_dashboard/
 server/datos_dashboard/
 registro.csv
+*.db
 *.jpg
 !docs/img/*.jpg
 

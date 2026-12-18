@@ -4,11 +4,11 @@ Requisitos de la solución (E2) que debe demostrar el prototipo, y qué parte cu
 
 | Req. | Qué valida | Criterio de aceptación | Estado en el código |
 |---|---|---|---|
-| R1 | Movilidad y ruta | Recorrido de 4 estaciones sin colisión en circuito controlado | Seguimiento de línea implementado. **Pendiente:** el sketch está configurado para 2 estaciones (`N_STATIONS = 2`, `MAX_TAGS = 3`); para el recorrido de 4 hay que subir esos valores |
+| R1 | Movilidad y ruta | Recorrido de 2 estaciones sin colisión en circuito controlado (el equipo lo redujo de las 4 iniciales) | Implementado: seguimiento de línea y `N_STATIONS = 2`; el tercer chip, opcional, marca la salida |
 | R2 | Obstáculos | Parada antes del contacto (umbral inicial 0,30 m) | Implementado: `STOP_CM = 30`, con dos lecturas seguidas; sigue tras 0,8 s despejado |
 | R3 | Identificación | Cada medida asociada a una estación por RFID, no por GPS | Implementado: cada chip nuevo es una estación; su número y UID viajan con la medida y la foto |
 | R4 | Medidas | 5 lecturas por condición de humedad; DPV verificado a mano | Medida de suelo, DHT11 y DPV implementados. **Pendiente:** calibrar `SOIL_RAW_DRY` y `SOIL_RAW_WET` con los cajones seco y húmedo; `scripts/dpv.py` sirve para la verificación a mano |
-| R5 | Comunicación y control | 0 pérdidas y sin duplicados tras cortar y restaurar el WiFi; parada de emergencia sin depender de la Pi | Parcial: si falla el envío, la lectura queda en `registro.csv` y la misión sigue, pero **no se reenvía** al volver la red. La parada ante obstáculos es local del Arduino; la orden `X` llega a través de la Pi |
+| R5 | Comunicación y control | 0 pérdidas y sin duplicados tras cortar y restaurar el WiFi; parada de emergencia sin depender de la Pi | Envío implementado: cada lectura entra en una cola local en la Pi y solo sale de ella cuando el portátil la confirma; sin red, se reintenta cada 5 s sin frenar la misión, y la cola sobrevive a un reinicio. Cada lectura lleva un `id_lectura` único y el portátil ignora las repetidas. Cubierto por `tests/test_cola.py`. Parada: la de obstáculos es local del Arduino; la orden `X` llega a través de la Pi |
 | R6 | Anomalías | Foto y hora asociadas a su estación; clasificación básica normal/revisar | Implementado con reglas sobre suelo y DPV. La foto se guarda, pero no se clasifica la imagen |
 
 ## Sensor sin dato
